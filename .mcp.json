@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "meraki": {
+      "type": "http",
+      "url": "https://mcp.meraki.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${user_config.meraki_dashboard_api_key}"
+      }
+    }
+  }
+}

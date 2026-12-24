@@ -1,0 +1,33 @@
+{
+  "name": "cisco-meraki",
+  "displayName": "MCP connector for Cisco Meraki Dashboard",
+  "version": "0.1.0",
+  "description": "Unofficial connector that links your agent to the Cisco-hosted Meraki MCP server over remote streamable HTTP. Read-only queries about Meraki organizations, networks, devices and clients. Not affiliated with or endorsed by Cisco.",
+  "author": {
+    "name": "clebervisconti"
+  },
+  "homepage": "https://github.com/clebervisconti/cisco-meraki-connector",
+  "repository": "https://github.com/clebervisconti/cisco-meraki-connector",
+  "license": "MIT",
+  "keywords": [
+    "cisco meraki",
+    "meraki",
+    "mcp",
+    "networking",
+    "wireless",
+    "switching",
+    "sd-wan",
+    "claude-code",
+    "grok"
+  ],
+  "icon": "./assets/logo.png",
+  "userConfig": {
+    "meraki_dashboard_api_key": {
+      "type": "string",
+      "title": "Meraki Dashboard API key",
+      "description": "API key of a dedicated Dashboard admin with read-only organization access (Dashboard, Organization, API & Webhooks). Sent as a bearer token. Stored in Claude Code's credential store, never in this plugin.",
+      "required": true,
+      "sensitive": true
+    }
+  }
+}

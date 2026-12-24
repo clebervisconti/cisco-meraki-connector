@@ -1,0 +1,36 @@
+{
+  "name": "cisco-meraki",
+  "displayName": "MCP connector for Cisco Meraki Dashboard",
+  "version": "0.1.0",
+  "description": "Unofficial connector that links your agent to the Cisco-hosted Meraki MCP server over remote streamable HTTP. Read-only queries about Meraki organizations, networks, devices and clients. Not affiliated with or endorsed by Cisco.",
+  "author": {
+    "name": "clebervisconti"
+  },
+  "license": "MIT",
+  "logo": "assets/logo.png",
+  "keywords": [
+    "cisco meraki",
+    "meraki",
+    "mcp",
+    "networking",
+    "wireless",
+    "switching",
+    "sd-wan"
+  ],
+  "category": "networking",
+  "mcpServers": "./mcp.json",
+  "skills": "./skills/",
+  "variables": {
+    "type": "object",
+    "properties": {
+      "MERAKI_DASHBOARD_API_KEY": {
+        "type": "string",
+        "title": "Meraki Dashboard API key",
+        "description": "API key of a dedicated Dashboard admin with read-only organization access (Dashboard, Organization, API & Webhooks). Sent as a bearer token. Stored by the host, never in this plugin."
+      }
+    },
+    "required": [
+      "MERAKI_DASHBOARD_API_KEY"
+    ]
+  }
+}
