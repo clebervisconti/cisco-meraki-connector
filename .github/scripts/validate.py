@@ -25,8 +25,9 @@ Checks:
 4. No literal credentials: credential headers in either MCP file must be made
    of placeholders only, and no file contains a bearer token or API-key-shaped
    literal. The two formats must not mix placeholder styles.
-5. Manifest paths (logo, icon, mcpServers, skills) exist; skills have
-   frontmatter.
+5. Manifest paths (logo, icon, mcpServers, skills) exist; every
+   skills/*/SKILL.md has frontmatter with name and description; any other
+   SKILL.md files also have that frontmatter.
 6. Hygiene: no publisher placeholder, home paths or email addresses.
 """
 import json
@@ -261,10 +262,37 @@ if claude is not None:
         val = claude.get(key)
         if isinstance(val, str) and not (ROOT / val).exists():
             err(f".claude-plugin {key} path does not exist: {val}")
-for skill in files("SKILL.md"):
-    text = skill.read_text(encoding="utf-8")
+
+
+def skill_frontmatter_ok(path):
+    text = path.read_text(encoding="utf-8")
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    if not m or not re.search(r"^name:\s*\S", m.group(1), re.M) or not re.search(r"^description:\s*\S", m.group(1), re.M):
+    return bool(
+        m
+        and re.search(r"^name:\s*\S", m.group(1), re.M)
+        and re.search(r"^description:\s*\S", m.group(1), re.M)
+    )
+
+
+skills_root = ROOT / "skills"
+if not skills_root.is_dir():
+    err("missing skills/ directory")
+else:
+    skill_dirs = sorted(p for p in skills_root.iterdir() if p.is_dir())
+    if not skill_dirs:
+        err("skills/ has no skill directories")
+    for skill_dir in skill_dirs:
+        skill_md = skill_dir / "SKILL.md"
+        if not skill_md.is_file():
+            err(f"{rel(skill_dir)} is missing SKILL.md")
+            continue
+        if not skill_frontmatter_ok(skill_md):
+            err(f"{rel(skill_md)} needs frontmatter with name and description")
+        else:
+            ok(f"skill  {rel(skill_md)}")
+
+for skill in files("SKILL.md"):
+    if not skill_frontmatter_ok(skill):
         err(f"{rel(skill)} needs frontmatter with name and description")
 
 # 6. Hygiene (patterns assembled so this file does not match itself) ---------
