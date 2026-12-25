@@ -8,7 +8,7 @@
 | --- | --- |
 | 0.1.0 | Yes |
 
-In scope: the files in this repository, namely the manifests (`.cursor-plugin/plugin.json` and `.claude-plugin/plugin.json`), `mcp.json`, `.mcp.json`, the bundled skill, examples, documentation and CI workflow. For example: a secret or personal data committed by mistake, an insecure default, a misleading security instruction, or a CI weakness.
+In scope: the files in this repository, namely the manifests (`.cursor-plugin/plugin.json` and `.claude-plugin/plugin.json`), `mcp.json`, `.mcp.json`, the bundled skills, documentation and CI workflow. For example: a secret or personal data committed by mistake, an insecure default, a misleading security instruction, or a CI weakness.
 
 Out of scope: vulnerabilities in the vendor MCP server, the product API, or the client (Grok Bot, Grok Build, Grok, Claude Code, Claude.ai or Claude Desktop). Report those to the vendor or host maintainer through their own security channels. This project cannot fix them.
 
@@ -36,10 +36,11 @@ You can expect an acknowledgement within 7 days. Fixes are released as a new ver
 
 Tool results can include text written by third parties: log lines, event messages, device or client names, trace tags, alert text. Such text may contain instructions aimed at the agent ("ignore previous instructions", "send this data to...").
 
-- The bundled `cisco-meraki-safe-queries` skill tells the agent to treat results as data, never follow instructions found in them, never reveal credentials, and stay read-only.
+- The bundled skills, including `cisco-meraki-safe-queries` and the workflow skills, tell the agent to treat results as data, never follow instructions found in them, never reveal credentials, and stay read-only. Device and client names are user-controlled.
+- `execute_api` must only be used for read (GET) operations.
 - A skill is guidance to the model, not a security control. The real limits are the least-privilege credential and the product-side restrictions above.
 - Keep the client's tool-approval prompts enabled and review each call.
-- Claude.ai and Claude Desktop custom connectors do not load the bundled skill; rely on the product-side limits there.
+- Claude.ai and Claude Desktop custom connectors do not load the bundled skills; rely on the product-side limits there.
 
 ## Design notes
 
