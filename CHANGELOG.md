@@ -20,7 +20,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Tool reference with one-line descriptions, read/query labels, and the `semantic_search` then `execute_api` flow.
 - Separate install, configuration and troubleshooting notes for Grok Bot, Grok Build, Grok, Claude Code, and Claude.ai / Claude Desktop.
 - Example prompts grouped by workflow.
-- `docs/REVIEW-grok-build.md`: review of the repository as left on `main`, with findings and dispositions.
+- Negative tests for the validator in `.github/scripts/test_validate.py`.
+- `.github/dependabot.yml` for GitHub Actions and the gitleaks image.
+- `NOTICE` with the license-scope statement moved out of `LICENSE`.
 
 ### Changed
 
@@ -30,7 +32,12 @@ All notable changes to this project are documented here. The format follows [Kee
 - Usage steps no longer mention index, environment or service scope left over from another template.
 - SECURITY.md no longer mentions an `examples/` directory that this repository does not ship.
 - Architecture diagram label updated from a single safety skill to the shared `skills/` folder. `docs/architecture.png` was re-rendered from the SVG.
-- Validator now checks every `skills/*/SKILL.md` for frontmatter with `name` and `description`.
+- Skill `description` values are double-quoted YAML strings. The validator parses frontmatter with `yaml.safe_load`.
+- Validator enforces Grok Build `GROK_VAR_KEYS`, `https://`, pinned `mcp.meraki.com`, no credentials in URL userinfo or query strings, and hygiene checks for Meraki serials, private IPs, local paths and personal emails.
+- CI pins `actions/checkout` by commit SHA and gitleaks by image digest, runs on `push` to `main` plus pull requests, and sets `timeout-minutes` and `concurrency`.
+- Workflow skills keep numbered GET-only steps and use a short safety reminder that points at `cisco-meraki-safe-queries`. Skills now include pagination stop rules and an HTTP 429 back-off rule.
+- README install, configure, use and troubleshooting sections now point at `docs/INSTALL.md` and `docs/USAGE.md` instead of repeating those guides.
+- `.claude-plugin/plugin.json` sets `privacyPolicyUrl` to this repository's security policy.
 
 ### Notes
 

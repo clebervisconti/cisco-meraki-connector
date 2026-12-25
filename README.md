@@ -82,7 +82,7 @@ flowchart LR
 4. The official MCP server calls the product API with the identity behind your credential and returns tool results.
 5. Results flow back to the agent, which treats them as untrusted data (see the bundled skills).
 
-Claude.ai and Claude Desktop skip steps 2 and 3: you add the endpoint as a custom connector by URL and enter the credential yourself, and the bundled skills are not loaded. See [Claude.ai and Claude Desktop custom connector](#claudeai-and-claude-desktop-custom-connector).
+Claude.ai and Claude Desktop skip steps 2 and 3: you add the endpoint as a custom connector by URL and enter the credential yourself, and the bundled skills are not loaded. See [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Main components
 
@@ -94,166 +94,31 @@ Claude.ai and Claude Desktop skip steps 2 and 3: you add the endpoint as a custo
 | `.mcp.json` | Claude Code remote MCP server entry `meraki` with `"type": "http"` and a `${user_config.KEY}` placeholder. |
 | `skills/*/SKILL.md` | Skills shared by both plugin formats. The safety skill keeps lookups read-only; the workflow skills cover health overview, troubleshooting and event review. All of them use only `semantic_search` and `execute_api`. |
 | `assets/logo.png` | Neutral 512×512 logo with no vendor marks, used by both manifests. |
-| `docs/` | Architecture diagram (SVG and PNG), install and usage guides, and the Grok Build review of the `main` baseline. |
-| `.github/workflows/validate.yml` | CI: JSON parsing, `${VAR}` and `${user_config.KEY}` declaration checks, sensitive-option and literal-credential checks, skill frontmatter checks, hygiene check and gitleaks secret scan. |
-| `LICENSE` | MIT, covering the plugin configuration and documentation only. |
+| `docs/` | Architecture diagram (SVG and PNG), install guide and usage guide. |
+| `.github/workflows/validate.yml` | CI: JSON parsing, `${VAR}` and `${user_config.KEY}` declaration checks, sensitive-option and literal-credential checks, YAML skill frontmatter, URL pinning, hygiene, validator tests and gitleaks secret scan. |
+| `LICENSE` | MIT. |
+| `NOTICE` | Scope note: the MIT license covers only this plugin configuration and documentation. |
 
 ## Requirements
 
 - One of these clients:
   - Grok Bot, Grok Build, Grok, or another host that reads plugins in the `.cursor-plugin/plugin.json` format with remote (streamable HTTP) MCP servers and plugin variables.
   - Claude Code with plugin support.
-  - Claude.ai or Claude Desktop on a plan that allows custom connectors (see the [custom connector limits](#claudeai-and-claude-desktop-custom-connector)).
+  - Claude.ai or Claude Desktop on a plan that allows custom connectors (see [docs/INSTALL.md](docs/INSTALL.md)).
 - A Meraki organization on **Meraki.com**. Federal, GovCloud and localized Meraki environments are not supported by the hosted server.
 - Permission to create a read-only Dashboard administrator and an API key for it.
 
 ## Install
 
-### 1. Prepare credentials (all clients)
-
-1. Create a **dedicated Meraki Dashboard administrator with read-only organization access**, limited to the organizations the agent needs. Cisco warns that an agent holding a read-write key could call the Dashboard API directly and make changes outside the MCP server.
-2. Sign in to the Dashboard as that administrator and generate an API key (**Dashboard → Organization → API & Webhooks**, as Cisco documents). Consider Dashboard IP restrictions for API access if your organization uses them.
-
-### 2. Add the connector to your client
-
-**Grok Bot**
-
-1. Add the plugin from this repository (`https://github.com/clebervisconti/cisco-meraki-connector`) or from a local clone, with Grok Bot's own method for plugins in the `.cursor-plugin` format. The repository root is the plugin. No public Grok Bot menu path was verified for this release; use Grok Bot's documentation for menu names.
-2. Open the plugin's settings in Grok Bot and fill in the [Grok variables](#grok-bot-variables).
-
-**Grok Build**
-
-1. Add the plugin from this repository or from a local clone, with Grok Build's own method for plugins in the `.cursor-plugin` format. The repository root is the plugin. No public Grok Build menu path was verified for this release; use Grok Build's documentation for menu names.
-2. Open the plugin's settings in Grok Build and fill in the [Grok variables](#grok-build-variables).
-
-**Grok**
-
-1. Where Grok offers plugins in the `.cursor-plugin` format, add the plugin from this repository or from a local clone. The repository root is the plugin. No public Grok menu path was verified for this release; use Grok's documentation for menu names.
-2. Open the plugin's settings and fill in the [Grok variables](#grok-variables).
-
-**Claude Code**
-
-1. Install from the Git repository:
-
-   ```text
-   /plugin install clebervisconti/cisco-meraki-connector
-   ```
-
-   Or try a local clone without installing it: `claude --plugin-dir ./cisco-meraki-connector`.
-2. Enter the [Claude Code options](#claude-code-options) when Claude Code asks for the plugin configuration.
-3. Run `/mcp` and check that the `meraki` server is connected.
-
-**Claude.ai and Claude Desktop (custom connector)**
-
-1. Add a custom connector in Claude's connector settings, as described in Anthropic's [custom connector help article](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp).
-2. Enter the URL and credential from [Claude.ai and Claude Desktop custom connector](#claudeai-and-claude-desktop-custom-connector), and read the limits there first.
-3. Enable the connector in a new chat.
-
-### 3. Try it
-
-Ask: *"Which Meraki networks have devices that are offline right now?"*
-
-Step-by-step instructions for every client: [docs/INSTALL.md](docs/INSTALL.md).
+Create a dedicated read-only Dashboard administrator, generate an API key, then add this repository as a plugin (Grok hosts and Claude Code) or add `https://mcp.meraki.com/mcp` as a custom connector (Claude.ai / Claude Desktop, unverified). Per-client steps, including unverified Grok menu paths: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Configure
 
-Each client has its own settings format. Values are entered in the client and never written to this repository.
-
-### Grok Bot variables
-
-Enter these values in Grok Bot's plugin settings. The host stores them. The same table applies to Grok Build and Grok.
-
-| Variable | Required | Secret | Description |
-| --- | --- | --- | --- |
-| `MERAKI_DASHBOARD_API_KEY` | Yes | Yes | API key of a dedicated Dashboard administrator with **read-only** organization access. Sent as a bearer token. |
-
-The host substitutes them into `mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "meraki": {
-      "url": "https://mcp.meraki.com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${MERAKI_DASHBOARD_API_KEY}"
-      }
-    }
-  }
-}
-```
-
-### Grok Build variables
-
-Same variable as [Grok Bot variables](#grok-bot-variables): `MERAKI_DASHBOARD_API_KEY`. Enter it in Grok Build's plugin settings. No public Grok Build settings path was verified for this release.
-
-### Grok variables
-
-Same variable as [Grok Bot variables](#grok-bot-variables): `MERAKI_DASHBOARD_API_KEY`. Enter it in Grok's plugin settings, where Grok offers plugins in this format. No public Grok settings path was verified for this release.
-
-### Claude Code options
-
-Claude Code reads `.claude-plugin/plugin.json` and asks for this `userConfig` option when you enable the plugin. It is marked sensitive, so it is masked when you type it and is stored in Claude Code's credential store. Nothing is written to this repository.
-
-| Option | Required | Sensitive | Same value as Grok variable | Description |
-| --- | --- | --- | --- | --- |
-| `meraki_dashboard_api_key` | Yes | Yes | `MERAKI_DASHBOARD_API_KEY` | Meraki Dashboard API key of a read-only administrator. |
-
-Claude Code substitutes it into `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "meraki": {
-      "type": "http",
-      "url": "https://mcp.meraki.com/mcp",
-      "headers": {
-        "Authorization": "Bearer ${user_config.meraki_dashboard_api_key}"
-      }
-    }
-  }
-}
-```
-
-Keep `"type": "http"`: Claude Code skips a server entry that has a `url` but no `type`.
-
-### Claude.ai and Claude Desktop custom connector
-
-Claude.ai and Claude Desktop do not read the plugin files and do not load the bundled skills. Instead, you add the MCP endpoint yourself as a **custom connector by URL**. Anthropic's custom connector help documents an API-key sign-in method, including sending the key as `Authorization: Bearer`. Cisco's Meraki MCP pages currently say that Claude Desktop custom connectors support unauthenticated and OAuth servers, and that an API-key-authenticated Meraki MCP connection is not yet supported in Claude Desktop. This project has not tested either client. Treat this route as unverified.
-
-| Field | Value |
-| --- | --- |
-| URL | `https://mcp.meraki.com/mcp` |
-| Credential | Read-only Dashboard API key, sent as Anthropic documents for API-key custom connectors (`Authorization: Bearer` is the documented option that matches Cisco's hosted server). |
-
-Use the same dedicated read-only API key as for the other clients. If the connector cannot be added or cannot authenticate, use Claude Code or a Grok host instead.
-
-Custom connector menus and plan availability are described in Anthropic's [custom connector help article](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp). Cisco's current Claude Desktop note is on the [Meraki MCP Server](https://developer.cisco.com/meraki/api-v1/mcp-server/) page.
-
-### Scope
-
-The hosted server supports **Meraki.com only**. Federal, GovCloud and localized Meraki environments need the [open-source self-hosted server](https://github.com/CiscoDevNet/cisco-meraki-mcp-official), which this plugin deliberately does not package (it would add local code and dependencies).
+Enter credentials only in the client. Grok hosts use `MERAKI_DASHBOARD_API_KEY`. Claude Code uses `meraki_dashboard_api_key`. Nothing is written to this repository. Variable tables, placeholder substitution and the Claude.ai / Claude Desktop limits: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Use
 
-Once configured, ask the agent questions in plain language. Example prompts by workflow:
-
-**Organization and network health**
-
-- *"Which Meraki networks have devices that are offline right now?"*
-- *"List the organizations and networks I can access, with device counts per network."*
-- *"Which devices are running outdated firmware compared with the rest of the organization?"*
-
-**Device and client troubleshooting**
-
-- *"Summarize the uplink status of the security appliances in the Branch-01 network."*
-- *"The access point named Lobby-AP is reported offline. Show its availability and recent status. Do not change anything."*
-
-**Wireless or security event review**
-
-- *"How many wireless clients connected to the Office network in the last 24 hours? Give totals, not a client list."*
-- *"Summarize security events on the Branch-01 network in the last 24 hours, grouped by type. Do not list every client."*
-
-More examples, per-client notes and tips: [docs/USAGE.md](docs/USAGE.md).
+Ask read-only questions in plain language. Workflow prompts, client notes and tips: [docs/USAGE.md](docs/USAGE.md).
 
 ## Skills
 
@@ -309,38 +174,7 @@ Cisco documents both tools as read-only for the current hosted release. This plu
 
 ## Troubleshooting
 
-**HTTP 401 Unauthorized**  
-The API key is wrong, revoked or has no access to the organization. Generate a new key as the read-only administrator and update it in the client (`MERAKI_DASHBOARD_API_KEY`, `meraki_dashboard_api_key`, or the custom connector credential).
-
-**HTTP 429 Too Many Requests**  
-The Dashboard API rate limit was reached. The server backs off automatically; ask narrower questions (one organization or network) instead of loops across many networks.
-
-**The organization is not found**  
-The hosted server supports Meraki.com only. Federal, GovCloud and localized environments need Cisco's open-source self-hosted server, which this plugin does not package.
-
-**An action is refused as not allowed**  
-The hosted server and the skills are read-only by design. Make configuration changes in the Dashboard yourself.
-
-**Grok Bot: the plugin installs but no tools appear**  
-Open Grok Bot's plugin settings and confirm `MERAKI_DASHBOARD_API_KEY` is filled in. If the variable is empty, the host may skip the server or send the literal `${VAR}` text. Reload the plugin or restart Grok Bot after editing. Menu names were not verified; use Grok Bot's documentation.
-
-**Grok Build: the plugin installs but no tools appear**  
-Same check as Grok Bot: confirm `MERAKI_DASHBOARD_API_KEY` in Grok Build's plugin settings, then reload or restart. Menu names were not verified.
-
-**Grok: the plugin installs but no tools appear**  
-Where Grok offers plugins in this format, confirm `MERAKI_DASHBOARD_API_KEY` in plugin settings, then reload or restart. Menu names were not verified.
-
-**Claude Code: the server is missing or failed in `/mcp`**  
-Check that the API key option is filled in: run `/plugin` and open this plugin's configuration. In a local clone, run `claude plugin validate .` to check the manifest. Keep `"type": "http"` in `.mcp.json`; without it Claude Code skips the server. Restart Claude Code after changing options.
-
-**Claude.ai / Claude Desktop: the custom connector cannot connect or rejects the credential**  
-Cisco currently documents that Claude Desktop does not yet support an API-key-authenticated Meraki MCP connection. Anthropic documents API-key custom connectors. This route is unverified here. If it fails, use Claude Code or a Grok host.
-
-**A Grok host shows `${user_config...}` text or a duplicate server**  
-`.mcp.json` is the Claude Code file; Grok hosts are meant to read `mcp.json` through `.cursor-plugin/plugin.json`. This has not been observed, but if your host also loads a root `.mcp.json`, report it in a GitHub issue and remove that file from your local copy.
-
-**The agent ignores a skill**  
-Skills are guidance for the model, not a security control. Enforce limits on the product side (least-privilege credentials) and keep the client's tool-approval prompts on.
+Per-client checks for missing tools, HTTP 401/429, Meraki.com-only scope, and Claude custom-connector limits: [docs/INSTALL.md](docs/INSTALL.md#troubleshooting).
 
 ## Project status
 
@@ -358,7 +192,7 @@ Client documentation:
 
 ## License
 
-[MIT](LICENSE), covering the plugin configuration and documentation in this repository only. It grants no rights to any third-party software, service, name or trademark.
+[MIT](LICENSE). See [NOTICE](NOTICE): the license covers only the plugin configuration and documentation in this repository. It grants no rights to any third-party software, service, name or trademark.
 
 ## Trademarks and affiliation
 

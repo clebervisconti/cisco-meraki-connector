@@ -8,6 +8,7 @@
   },
   "homepage": "https://github.com/clebervisconti/cisco-meraki-connector",
   "repository": "https://github.com/clebervisconti/cisco-meraki-connector",
+  "privacyPolicyUrl": "https://github.com/clebervisconti/cisco-meraki-connector/blob/main/SECURITY.md",
   "license": "MIT",
   "keywords": [
     "cisco meraki",

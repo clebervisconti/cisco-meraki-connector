@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Repository checks for this plugin. Standard library only.
+"""Repository checks for this plugin.
+
+Requires PyYAML (`yaml.safe_load`) for SKILL.md frontmatter.
 
 The same repository serves two plugin formats:
 
@@ -13,8 +15,9 @@ Checks:
 
 1. Every *.json file parses.
 2. Grok format: every ${VAR} in mcp.json is declared in the manifest
-   `variables`, and every declared variable is used. Variables in
-   examples/*.json must be declared or documented in README.md.
+   `variables`, and every declared variable is used. Variable property keys
+   must be in GROK_VAR_KEYS. Variables in examples/*.json must be declared
+   or documented in README.md.
 3. Claude format: the manifest has a valid name and the same name and version
    as the Grok manifest; every userConfig option has only documented keys;
    every ${user_config.KEY} in .mcp.json is declared and every declared key is
@@ -24,32 +27,60 @@ Checks:
    documented in README.md.
 4. No literal credentials: credential headers in either MCP file must be made
    of placeholders only, and no file contains a bearer token or API-key-shaped
-   literal. The two formats must not mix placeholder styles.
+   literal. The two formats must not mix placeholder styles. MCP URLs must
+   use https://, pin mcp.meraki.com, and must not carry credentials in
+   userinfo or query strings.
 5. Manifest paths (logo, icon, mcpServers, skills) exist; every
-   skills/*/SKILL.md has frontmatter with name and description; any other
-   SKILL.md files also have that frontmatter.
-6. Hygiene: no publisher placeholder, home paths or email addresses.
+   skills/*/SKILL.md has YAML frontmatter with name and a double-quoted
+   description.
+6. Hygiene: no publisher placeholder, home paths, personal emails, Meraki
+   serials, private IP addresses or local paths.
 """
+from __future__ import annotations
+
 import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    print("ERROR: PyYAML is required (pip install pyyaml)")
+    sys.exit(1)
 
 ROOT = Path(__file__).resolve().parents[2]
 VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 UC_RE = re.compile(r"\$\{user_config\.([A-Za-z0-9_]+)\}")
 ANY_PLACEHOLDER_RE = re.compile(r"\$\{[^}]+\}")
 KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
+QUOTED_DESCRIPTION_RE = re.compile(r'^description:\s*".+"\s*$', re.M)
 # Header names that carry credentials (compared lower-case).
 CREDENTIAL_HEADERS = {
     "authorization", "x-api-key", "x-auth-token", "x-sf-token",
     "cf-access-client-id", "cf-access-client-secret", "proxy-authorization",
 }
-SECRET_KEY_RE = re.compile(r"(token|secret|password|api_key|apikey|credential|private)", re.I)
+SECRET_KEY_RE = re.compile(r"(token|secret|password|api_key|apikey|credential|private|auth)", re.I)
+QUERY_SECRET_KEYS = {
+    "key", "api_key", "apikey", "token", "access_token", "auth",
+    "authorization", "password", "secret", "credential",
+}
 # userConfig option keys documented in the Claude Code plugins reference.
 USERCONFIG_KEYS = {"type", "title", "description", "required", "default", "options",
                    "multiple", "sensitive", "min", "max"}
 USERCONFIG_TYPES = {"string", "number", "boolean", "directory", "file"}
+# JSON Schema keywords documented for Grok Build plugin variables.
+GROK_VAR_KEYS = {
+    "type", "title", "description", "default", "enum", "const",
+    "properties", "required", "items",
+    "minLength", "maxLength", "minimum", "maximum",
+    "exclusiveMinimum", "exclusiveMaximum", "pattern",
+    "minItems", "maxItems", "uniqueItems",
+}
+PINNED_MCP_HOST = "mcp.meraki.com"
+PINNED_MCP_PATH = "/mcp"
 errors = []
 
 
@@ -68,6 +99,59 @@ def files(pattern):
 
 def rel(p):
     return p.relative_to(ROOT)
+
+
+def vars_in(path):
+    return set(VAR_RE.findall(path.read_text(encoding="utf-8")))
+
+
+def uc_in(path):
+    return set(UC_RE.findall(path.read_text(encoding="utf-8")))
+
+
+def check_mcp_url(path, sname, url):
+    where = f"{rel(path)} server {sname}"
+    if not isinstance(url, str) or not url:
+        err(f"{where}: missing url")
+        return
+    parsed = urlparse(url)
+    if parsed.scheme != "https":
+        err(f"{where}: url must use https://")
+    if parsed.username or parsed.password:
+        err(f"{where}: url must not contain credentials in userinfo")
+    if parsed.hostname != PINNED_MCP_HOST:
+        err(f"{where}: url host must be {PINNED_MCP_HOST}")
+    if parsed.path.rstrip("/") != PINNED_MCP_PATH:
+        err(f"{where}: url path must be {PINNED_MCP_PATH}")
+    query = parse_qs(parsed.query, keep_blank_values=True)
+    for key in query:
+        if key.lower() in QUERY_SECRET_KEYS or SECRET_KEY_RE.search(key):
+            err(f"{where}: url query must not carry credentials or keys ({key})")
+    if parsed.query:
+        err(f"{where}: url must not include a query string")
+
+
+def parse_skill_frontmatter(path):
+    text = path.read_text(encoding="utf-8")
+    match = FRONTMATTER_RE.match(text)
+    if not match:
+        return None, "missing YAML frontmatter"
+    raw = match.group(1)
+    if not QUOTED_DESCRIPTION_RE.search(raw):
+        return None, "description must be a double-quoted YAML string"
+    try:
+        data = yaml.safe_load(raw)
+    except yaml.YAMLError as exc:
+        return None, f"frontmatter is not valid YAML: {exc}"
+    if not isinstance(data, dict):
+        return None, "frontmatter must be a YAML mapping"
+    name = data.get("name")
+    description = data.get("description")
+    if not isinstance(name, str) or not name.strip():
+        return None, "frontmatter needs a non-empty name"
+    if not isinstance(description, str) or not description.strip():
+        return None, "frontmatter needs a non-empty description"
+    return data, None
 
 
 # 1. JSON parses ---------------------------------------------------------------
@@ -95,19 +179,23 @@ for key in ("name", "version", "description", "mcpServers", "variables"):
 if not KEBAB.fullmatch(manifest.get("name", "")):
     err(".cursor-plugin manifest name must be lowercase kebab-case")
 
-declared = set(manifest.get("variables", {}).get("properties", {}))
-required = set(manifest.get("variables", {}).get("required", []))
+variables = manifest.get("variables", {})
+if variables.get("type") != "object" or not isinstance(variables.get("properties"), dict):
+    err(".cursor-plugin variables must be a JSON Schema object with properties")
+declared = set(variables.get("properties", {}))
+required = set(variables.get("required", []))
 for r in required - declared:
     err(f"required variable {r} is not a declared property")
-
-
-def vars_in(path):
-    return set(VAR_RE.findall(path.read_text(encoding="utf-8")))
-
-
-def uc_in(path):
-    return set(UC_RE.findall(path.read_text(encoding="utf-8")))
-
+for extra in sorted(set(variables) - {"type", "properties", "required"}):
+    err(f".cursor-plugin variables has unknown top-level key '{extra}'")
+for var_name, schema in (variables.get("properties") or {}).items():
+    if not isinstance(schema, dict):
+        err(f"variable {var_name} must be an object")
+        continue
+    for key in sorted(set(schema) - GROK_VAR_KEYS):
+        err(f"variable {var_name}: unknown key '{key}' (not in GROK_VAR_KEYS)")
+    if schema.get("type") not in (None, "string", "number", "boolean", "object", "array"):
+        err(f"variable {var_name}: unsupported type {schema.get('type')!r}")
 
 mcp_path = ROOT / manifest.get("mcpServers", "./mcp.json")
 if not mcp_path.is_file():
@@ -157,6 +245,9 @@ if claude is not None:
         err(".claude-plugin manifest author must be an object with a name")
     if "unofficial" not in claude.get("description", "").lower():
         err(".claude-plugin description must state that the plugin is unofficial")
+    privacy = claude.get("privacyPolicyUrl")
+    if not isinstance(privacy, str) or not privacy.startswith("https://"):
+        err(".claude-plugin privacyPolicyUrl must be an https:// URL")
     uc_options = claude.get("userConfig", {})
     if not isinstance(uc_options, dict):
         err("userConfig must be an object")
@@ -200,6 +291,8 @@ if claude_mcp is not None:
     for sname, srv in servers.items():
         if "url" in srv and srv.get("type") not in ("http", "streamable-http", "sse", "ws"):
             err(f".mcp.json server {sname}: remote servers need \"type\": \"http\" (Claude Code skips url entries without a type)")
+        if "url" in srv:
+            check_mcp_url(claude_mcp_path, sname, srv.get("url"))
         for h, val in (srv.get("headers") or {}).items():
             if h.lower() in CREDENTIAL_HEADERS:
                 for k in UC_RE.findall(str(val)):
@@ -208,6 +301,9 @@ if claude_mcp is not None:
     if isinstance(manifest_servers := (parsed.get(mcp_path) or {}).get("mcpServers"), dict):
         if set(manifest_servers) != set(servers):
             err(f"server names differ: mcp.json {sorted(manifest_servers)} vs .mcp.json {sorted(servers)}")
+        for sname, srv in manifest_servers.items():
+            if "url" in srv:
+                check_mcp_url(mcp_path, sname, srv.get("url"))
     ok(f"vars   claude {sorted(used_uc)}")
 
 for ex in examples:
@@ -239,7 +335,7 @@ for path in [mcp_path, claude_mcp_path, *examples]:
                 err(f"{rel(path)} server {sname}: env {k} contains a literal value, use a placeholder")
 literal_patterns = {
     "bearer token literal": re.compile(r"Bearer\s+(?!\$\{)(?!<)[A-Za-z0-9._~+/=-]{20,}"),
-    "API-key-shaped literal": re.compile(r"\b(?:[a-f0-9]{40}|sk-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,})\b"),
+    "API-key-shaped literal": re.compile(r"\b(?:(?<!@)[a-f0-9]{40}|sk-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,})\b"),
 }
 for p in files("*"):
     if not p.is_file() or p.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".ico"}:
@@ -263,17 +359,6 @@ if claude is not None:
         if isinstance(val, str) and not (ROOT / val).exists():
             err(f".claude-plugin {key} path does not exist: {val}")
 
-
-def skill_frontmatter_ok(path):
-    text = path.read_text(encoding="utf-8")
-    m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
-    return bool(
-        m
-        and re.search(r"^name:\s*\S", m.group(1), re.M)
-        and re.search(r"^description:\s*\S", m.group(1), re.M)
-    )
-
-
 skills_root = ROOT / "skills"
 if not skills_root.is_dir():
     err("missing skills/ directory")
@@ -286,22 +371,32 @@ else:
         if not skill_md.is_file():
             err(f"{rel(skill_dir)} is missing SKILL.md")
             continue
-        if not skill_frontmatter_ok(skill_md):
-            err(f"{rel(skill_md)} needs frontmatter with name and description")
+        data, problem = parse_skill_frontmatter(skill_md)
+        if problem:
+            err(f"{rel(skill_md)} {problem}")
         else:
             ok(f"skill  {rel(skill_md)}")
 
 for skill in files("SKILL.md"):
-    if not skill_frontmatter_ok(skill):
-        err(f"{rel(skill)} needs frontmatter with name and description")
+    data, problem = parse_skill_frontmatter(skill)
+    if problem:
+        err(f"{rel(skill)} {problem}")
 
 # 6. Hygiene (patterns assembled so this file does not match itself) ---------
 patterns = {
     "publisher placeholder": re.compile("PUBLISHER_NAME" + "_TBD"),
     "macOS home path": re.compile("/" + "Users/[A-Za-z0-9._-]+"),
     "Linux home path": re.compile("/" + "home/[a-z][a-z0-9._-]+/"),
+    "Windows home path": re.compile(r"[A-Za-z]:\\" + r"Users\\[A-Za-z0-9._-]+"),
     "iCloud path": re.compile("Mobile" + " Documents|com~apple~" + "CloudDocs"),
-    "email address": re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}"),
+    "personal email": re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}"),
+    "Meraki serial": re.compile(r"\bQ" + r"[0-9A-Z]{3}-[0-9A-Z]{4}-[0-9A-Z]{4}\b"),
+    "private IP": re.compile(
+        r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+        r"|192\.168\.\d{1,3}\.\d{1,3}"
+        r"|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}"
+        r"|127\.\d{1,3}\.\d{1,3}\.\d{1,3})\b"
+    ),
 }
 for p in files("*"):
     if not p.is_file() or p.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".ico"}:
